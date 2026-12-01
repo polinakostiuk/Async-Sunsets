@@ -1,0 +1,212 @@
+{% extends 'simulator/base.html' %}
+{% block title %}Каталог сценаріїв атак — SecureFlow{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Каталог сценаріїв атак</h2>
+        <p class="text-secondary mb-0">Оберіть сценарій для вивчення коду або запуску симуляції</p>
+    </div>
+    <button id="admin-add-btn" class="btn btn-danger d-none" data-bs-toggle="modal" data-bs-target="#createScenarioModal">
+        + Додати сценарій (Admin)
+    </button>
+</div>
+
+<!-- Пошук та фільтр -->
+<div class="card p-3 mb-4">
+    <div class="row g-2">
+        <div class="col-md-7">
+            <input type="text" id="search-input" class="form-control" placeholder="Пошук за назвою або описом вразливості...">
+        </div>
+        <div class="col-md-3">
+            <select id="category-select" class="form-select">
+                <option value="">Усі категорії</option>
+                <option value="SQLI">SQL Injection (SQLI)</option>
+                <option value="XSS">Cross-Site Scripting (XSS)</option>
+                <option value="BAC">Broken Access Control (BAC)</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-info w-100" onclick="loadScenarios()">Знайти</button>
+        </div>
+    </div>
+</div>
+
+<!-- Список сценаріїв -->
+<div id="scenarios-grid" class="row g-4"></div>
+
+<!-- Модальне вікно перегляду деталей сценарію -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title" id="detail-title">Деталі сценарію</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <span id="detail-category" class="badge bg-warning text-dark mb-2"></span>
+                <p class="text-secondary mb-1">Приклад Payload:</p>
+                <pre id="detail-payload"></pre>
+                <p class="text-danger mb-1">Уразливий код (Vulnerable):</p>
+                <pre id="detail-vuln-code"></pre>
+                <p class="text-success mb-1">Безпечний код (Secure):</p>
+                <pre id="detail-sec-code"></pre>
+            </div>
+            <div class="modal-footer border-secondary">
+                <a id="detail-run-link" href="/sandbox/" class="btn btn-info">Запустити в пісочниці →</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модальне вікно створення сценарію (тільки для Admin) -->
+<div class="modal fade" id="createScenarioModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title">Новий сценарій атаки</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="create-scenario-form">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Категорія вразливості</label>
+                        <select id="new-vuln-id" class="form-select" required></select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Назва сценарію</label>
+                        <input type="text" id="new-name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Приклад Payload</label>
+                        <input type="text" id="new-payload" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Уразливий фрагмент коду</label>
+                        <textarea id="new-vuln-code" class="form-control" rows="3" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Безпечний фрагмент коду</label>
+                        <textarea id="new-sec-code" class="form-control" rows="3" required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="submit" class="btn btn-success">Зберегти сценарій</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentUserRole = 'Guest';
+
+    async function loadVulnerabilities() {
+        const res = await fetch('/api/vulnerabilities/');
+        if (!res.ok) return;
+        const vulns = await res.json();
+        const select = document.getElementById('new-vuln-id');
+        select.innerHTML = vulns.map(v => `<option value="${v.id}">${v.title} (${v.category})</option>`).join('');
+    }
+
+    async function loadScenarios() {
+        const search = document.getElementById('search-input').value;
+        const category = document.getElementById('category-select').value;
+        const params = new URLSearchParams();
+        if (search) params.append('search', search);
+        if (category) params.append('category', category);
+
+        const res = await fetch(`/api/scenarios/?${params.toString()}`);
+        const scenarios = await res.json();
+        const grid = document.getElementById('scenarios-grid');
+
+        if (!scenarios.length) {
+            grid.innerHTML = '<div class="col-12"><div class="alert alert-secondary">Сценаріїв не знайдено.</div></div>';
+            return;
+        }
+
+        grid.innerHTML = scenarios.map(s => `
+            <div class="col-md-4">
+                <div class="card h-100 p-3 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="badge bg-info text-dark">${s.vulnerability_category || 'ATTACK'}</span>
+                            ${currentUserRole === 'Admin' ? `<button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deleteScenario(${s.id})">✕</button>` : ''}
+                        </div>
+                        <h5 class="card-title fw-bold">${s.name}</h5>
+                        <p class="text-secondary small mb-3">${s.vulnerability_title || ''}</p>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-light btn-sm w-50" onclick="openDetails(${s.id})">Код і деталі</button>
+                        <a href="/sandbox/?scenario=${s.id}" class="btn btn-info btn-sm w-50">Симуляція →</a>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    async function openDetails(id) {
+        const res = await fetch(`/api/scenarios/${id}/`);
+        const s = await res.json();
+        document.getElementById('detail-title').textContent = s.name;
+        document.getElementById('detail-category').textContent = `${s.vulnerability_title} (${s.vulnerability_category})`;
+        document.getElementById('detail-payload').textContent = s.payload_example;
+        document.getElementById('detail-vuln-code').textContent = s.vulnerable_code_snippet;
+        document.getElementById('detail-sec-code').textContent = s.secure_code_snippet;
+        document.getElementById('detail-run-link').href = `/sandbox/?scenario=${s.id}`;
+        new bootstrap.Modal(document.getElementById('detailModal')).show();
+    }
+
+    async function deleteScenario(id) {
+        if (!confirm('Видалити цей сценарій?')) return;
+        const res = await fetch(`/api/scenarios/${id}/`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${getAccessToken()}` }
+        });
+        if (res.ok) loadScenarios();
+        else alert('Помилка видалення (потрібні права Admin)');
+    }
+
+    document.getElementById('create-scenario-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            vulnerability: parseInt(document.getElementById('new-vuln-id').value),
+            name: document.getElementById('new-name').value,
+            payload_example: document.getElementById('new-payload').value,
+            vulnerable_code_snippet: document.getElementById('new-vuln-code').value,
+            secure_code_snippet: document.getElementById('new-sec-code').value,
+            is_active: true
+        };
+        const res = await fetch('/api/scenarios/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${getAccessToken()}`
+            },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            bootstrap.Modal.getInstance(document.getElementById('createScenarioModal')).hide();
+            e.target.reset();
+            loadScenarios();
+        } else {
+            alert('Помилка створення сценарію');
+        }
+    });
+
+    document.getElementById('search-input').addEventListener('input', loadScenarios);
+    document.getElementById('category-select').addEventListener('change', loadScenarios);
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        const user = await syncAuthHeader();
+        if (user && user.role === 'Admin') {
+            currentUserRole = 'Admin';
+            document.getElementById('admin-add-btn').classList.remove('d-none');
+            await loadVulnerabilities();
+        }
+        await loadScenarios();
+    });
+</script>
+{% endblock %}

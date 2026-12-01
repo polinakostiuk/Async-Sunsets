@@ -1,4 +1,5 @@
 from django.db.models import Q
+from django.shortcuts import render
 from rest_framework import generics, status, viewsets
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -96,3 +97,13 @@ class AttackScenarioViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(vulnerability__category__iexact=category)
 
         return queryset
+
+
+# --- Frontend Views ---
+
+def catalog_page(request):
+    return render(request, 'simulator/catalog.html')
+
+
+def auth_page(request):
+    return render(request, 'simulator/auth.html')

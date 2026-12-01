@@ -1,0 +1,124 @@
+{% extends 'simulator/base.html' %}
+{% block title %}Вхід та Реєстрація — SecureFlow{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-5">
+        <div class="card p-4 shadow">
+            <ul class="nav nav-pills nav-fill mb-4" id="authTabs" role="tablist">
+                <li class="nav-item">
+                    <button class="nav-link active" id="login-tab" data-bs-toggle="pill" data-bs-target="#login-pane" type="button">Вхід</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" id="register-tab" data-bs-toggle="pill" data-bs-target="#register-pane" type="button">Реєстрація</button>
+                </li>
+            </ul>
+
+            <div id="auth-alert" class="alert d-none" role="alert"></div>
+
+            <div class="tab-content">
+                <!-- ВХІД -->
+                <div class="tab-pane fade show active" id="login-pane">
+                    <form id="login-form">
+                        <div class="mb-3">
+                            <label class="form-label">Логін (Username)</label>
+                            <input type="text" id="login-username" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Пароль</label>
+                            <input type="password" id="login-password" class="form-control" required>
+                        </div>
+                        <button type="submit" class="btn btn-info w-100 fw-semibold">Увійти</button>
+                    </form>
+
+                    <hr class="my-3 border-secondary">
+                    <div class="small text-secondary mb-2">Швидкий вхід для тестування ролей:</div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-light btn-sm w-50" onclick="quickFill('regular_user', 'UserPassword123!')">User (regular_user)</button>
+                        <button type="button" class="btn btn-outline-danger btn-sm w-50" onclick="quickFill('admin_user', 'AdminPassword123!')">Admin (admin_user)</button>
+                    </div>
+                </div>
+
+                <!-- РЕЄСТРАЦІЯ -->
+                <div class="tab-pane fade" id="register-pane">
+                    <form id="register-form">
+                        <div class="mb-3">
+                            <label class="form-label">Логін (Username)</label>
+                            <input type="text" id="reg-username" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Email (необов'язково)</label>
+                            <input type="email" id="reg-email" class="form-control">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Пароль (мін. 6 символів)</label>
+                            <input type="password" id="reg-password" class="form-control" minlength="6" required>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100 fw-semibold">Зареєструватися</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function showAlert(message, type = 'danger') {
+        const box = document.getElementById('auth-alert');
+        box.textContent = message;
+        box.className = `alert alert-${type}`;
+        box.classList.remove('d-none');
+    }
+
+    function quickFill(username, password) {
+        document.getElementById('login-username').value = username;
+        document.getElementById('login-password').value = password;
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('login-username').value;
+        const password = document.getElementById('login-password').value;
+
+        const res = await fetch('/api/auth/login/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+            localStorage.setItem('access_token', data.access);
+            localStorage.setItem('refresh_token', data.refresh);
+            window.location.href = '/';
+        } else {
+            showAlert(data.detail || 'Невірний логін або пароль');
+        }
+    });
+
+    document.getElementById('register-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('reg-username').value;
+        const email = document.getElementById('reg-email').value;
+        const password = document.getElementById('reg-password').value;
+
+        const res = await fetch('/api/auth/register/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, email, password })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+            showAlert('Реєстрація успішна! Тепер увійдіть у свій акаунт.', 'success');
+            document.getElementById('login-username').value = username;
+            document.getElementById('login-tab').click();
+        } else {
+            const errText = Object.values(data).flat().join(' ');
+            showAlert(errText || 'Помилка реєстрації');
+        }
+    });
+</script>
+{% endblock %}

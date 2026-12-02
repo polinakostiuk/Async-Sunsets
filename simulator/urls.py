@@ -1,3 +1,4 @@
+from .simulation_views import RunSimulationView
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -20,4 +21,5 @@ urlpatterns = [
     path('auth/me/', CurrentUserRoleView.as_view(), name='auth-me'),
     path('auth/admin-check/', AdminOnlyCheckView.as_view(), name='auth-admin-check'),
     path('', include(router.urls)),
+    path("simulations/run/", RunSimulationView.as_view(), name="simulation-run"),
 ]

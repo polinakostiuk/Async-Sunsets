@@ -55,3 +55,8 @@ class AttackScenarioSerializer(serializers.ModelSerializer):
         if not value.strip():
             raise serializers.ValidationError('Приклад payload не може бути порожнім.')
         return value
+
+class SimulationRunSerializer(serializers.Serializer):
+
+    scenario_id = serializers.IntegerField(min_value=1)
+    is_secure_mode = serializers.BooleanField(default=False)

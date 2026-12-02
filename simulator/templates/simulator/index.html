@@ -1,0 +1,42 @@
+{% load static %}<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecureFlow - симулятор атак</title>
+  <link rel="stylesheet" href="{% static 'simulator/css/style.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Secure<span>Flow</span></div>
+    <div class="row">
+      <span id="user-label" class="hint" hidden></span>
+      <button id="logout-btn" class="btn ghost" type="button" hidden>Вийти</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="login-section" class="card">
+      <h2>Вхід</h2>
+      <form id="login-form" class="row">
+        <input id="login-username" placeholder="Логін" autocomplete="username" required>
+        <input id="login-password" type="password" placeholder="Пароль" autocomplete="current-password" required>
+        <button class="btn" type="submit">Увійти</button>
+      </form>
+      <p class="hint">Сценарії видно без входу. Запуск симуляцій доступний ролі User.</p>
+    </section>
+
+    <section class="card">
+      <h2>Сценарії атак</h2>
+      <div class="layout">
+        <ul id="scenario-list" class="scenario-list"></ul>
+        <div id="scenario-detail"><p class="hint">Оберіть сценарій зліва.</p></div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="{% static 'simulator/js/app.js' %}"></script>
+</body>
+</html>

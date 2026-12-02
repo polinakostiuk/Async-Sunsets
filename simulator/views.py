@@ -107,3 +107,7 @@ def catalog_page(request):
 
 def auth_page(request):
     return render(request, 'simulator/auth.html')
+
+
+def sandbox_page(request):
+    return render(request, 'simulator/sandbox.html')

@@ -1,0 +1,228 @@
+{% extends 'simulator/base.html' %}
+{% block title %}Пісочниця атак — SecureFlow{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-1">Пісочниця атак</h2>
+    <p class="text-secondary mb-0">Запустіть атаку з вимкненим і з увімкненим захистом та порівняйте результат</p>
+</div>
+
+<div id="sandbox-alert" class="alert d-none" role="alert"></div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card p-3 mb-4">
+            <label class="form-label" for="scenario-select">Сценарій</label>
+            <select id="scenario-select" class="form-select mb-3"></select>
+
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" id="secure-toggle">
+                <label class="form-check-label" for="secure-toggle" id="secure-label">Захист вимкнено</label>
+            </div>
+            <button id="run-btn" class="btn btn-info fw-semibold" type="button" disabled>Запустити атаку</button>
+        </div>
+
+        <div class="card p-3">
+            <div><span id="sb-category" class="badge bg-warning text-dark mb-2"></span></div>
+            <p class="text-secondary mb-1">Приклад Payload:</p>
+            <pre id="sb-payload"></pre>
+            <p id="sb-code-title" class="mb-1 text-danger">Уразливий код (Vulnerable):</p>
+            <pre id="sb-code" class="mb-0"></pre>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card p-3">
+            <h5 class="fw-bold mb-3">Хід атаки</h5>
+            <p id="sb-placeholder" class="text-secondary mb-0">Результат з'явиться після запуску.</p>
+            <div id="sb-verdict" class="alert d-none fw-semibold"></div>
+            <ol id="sb-steps" class="list-group list-group-numbered"></ol>
+            <p id="sb-defense" class="text-secondary small mt-3 mb-0"></p>
+        </div>
+    </div>
+</div>
+
+<!-- HISTORY-PANEL -->
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let scenarios = [];
+    let running = false;
+
+    const STEP_LABELS = { passed: 'пройшов', blocked: 'заблоковано', skipped: 'пропущено' };
+    const STEP_CLASSES = {
+        passed: 'list-group-item-danger',
+        blocked: 'list-group-item-success',
+        skipped: 'list-group-item-secondary',
+    };
+
+    function showAlert(message, type = 'danger') {
+        const box = document.getElementById('sandbox-alert');
+        box.textContent = message;
+        box.className = 'alert alert-' + type;
+    }
+
+    function hideAlert() {
+        document.getElementById('sandbox-alert').className = 'alert d-none';
+    }
+
+    function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function refreshAccessToken() {
+        const refresh = localStorage.getItem('refresh_token');
+        if (!refresh) return false;
+        try {
+            const res = await fetch('/api/auth/refresh/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refresh: refresh }),
+            });
+            if (!res.ok) return false;
+            const data = await res.json();
+            localStorage.setItem('access_token', data.access);
+            if (data.refresh) localStorage.setItem('refresh_token', data.refresh);
+            return true;
+        } catch (err) {
+            return false;
+        }
+    }
+
+    async function api(path, options = {}, retry = true) {
+        const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+        const token = getAccessToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
+        const res = await fetch(path, Object.assign({}, options, { headers: headers }));
+        if (res.status === 401 && token && retry && (await refreshAccessToken())) {
+            return api(path, options, false);
+        }
+        let data = null;
+        try { data = await res.json(); } catch (err) { /* порожнє тіло */ }
+        return { status: res.status, ok: res.ok, data: data };
+    }
+
+    function selectedScenario() {
+        const id = document.getElementById('scenario-select').value;
+        return scenarios.find((s) => String(s.id) === id) || null;
+    }
+
+    function renderScenario() {
+        const s = selectedScenario();
+        if (!s) return;
+        const secure = document.getElementById('secure-toggle').checked;
+        document.getElementById('sb-category').textContent = s.vulnerability_title + ' (' + s.vulnerability_category + ')';
+        document.getElementById('sb-payload').textContent = s.payload_example;
+        const title = document.getElementById('sb-code-title');
+        title.textContent = secure ? 'Безпечний код (Secure):' : 'Уразливий код (Vulnerable):';
+        title.className = 'mb-1 ' + (secure ? 'text-success' : 'text-danger');
+        document.getElementById('sb-code').textContent = secure ? s.secure_code_snippet : s.vulnerable_code_snippet;
+    }
+
+    async function loadScenarios() {
+        const res = await fetch('/api/scenarios/');
+        if (!res.ok) {
+            showAlert('Не вдалося завантажити сценарії');
+            return;
+        }
+        scenarios = await res.json();
+        const select = document.getElementById('scenario-select');
+        select.replaceChildren();
+        scenarios.forEach((s) => {
+            const option = document.createElement('option');
+            option.value = s.id;
+            option.textContent = s.vulnerability_category + ' — ' + s.name;
+            select.append(option);
+        });
+        const wanted = new URLSearchParams(window.location.search).get('scenario');
+        if (wanted && scenarios.some((s) => String(s.id) === wanted)) select.value = wanted;
+        renderScenario();
+        document.getElementById('run-btn').disabled = scenarios.length === 0;
+    }
+
+    async function renderResult(data) {
+        document.getElementById('sb-placeholder').classList.add('d-none');
+        const verdict = document.getElementById('sb-verdict');
+        verdict.className = 'alert fw-semibold ' + (data.blocked ? 'alert-success' : 'alert-danger');
+        verdict.textContent = data.blocked
+            ? 'Атаку заблоковано на кроці ' + data.blocked_at_step
+            : 'Атака успішна: захист вимкнено';
+
+        const list = document.getElementById('sb-steps');
+        list.replaceChildren();
+        document.getElementById('sb-defense').textContent = '';
+
+        for (const step of data.steps) {
+            const item = document.createElement('li');
+            item.className = 'list-group-item d-flex justify-content-between align-items-start ' + (STEP_CLASSES[step.status] || '');
+            const name = document.createElement('span');
+            name.className = 'ms-2 me-auto';
+            name.textContent = step.name;
+            const badge = document.createElement('span');
+            badge.className = 'badge text-bg-dark';
+            badge.textContent = STEP_LABELS[step.status] || step.status;
+            item.append(name, badge);
+            list.append(item);
+            await sleep(450);
+        }
+        if (data.defense) {
+            document.getElementById('sb-defense').textContent = 'Захист, що спрацював: ' + data.defense;
+        }
+    }
+
+    async function runSimulation() {
+        hideAlert();
+        const scenario = selectedScenario();
+        if (!scenario) return;
+        if (!getAccessToken()) {
+            showAlert('Щоб запускати симуляції, увійдіть в акаунт (кнопка «Вхід / Реєстрація» угорі).', 'warning');
+            return;
+        }
+        running = true;
+        const button = document.getElementById('run-btn');
+        button.disabled = true;
+
+        const result = await api('/api/simulations/run/', {
+            method: 'POST',
+            body: JSON.stringify({
+                scenario_id: scenario.id,
+                is_secure_mode: document.getElementById('secure-toggle').checked,
+            }),
+        });
+
+        if (result.status === 201) {
+            await renderResult(result.data);
+            if (typeof onSimulationFinished === 'function') onSimulationFinished();
+        } else if (result.status === 401) {
+            showAlert('Сесія завершилась. Увійдіть знову (401).', 'warning');
+        } else if (result.status === 403) {
+            showAlert('Роль Guest не може запускати симуляції (403).', 'warning');
+        } else if (result.status === 404) {
+            showAlert('Сценарій не знайдено або вимкнено (404).');
+        } else {
+            showAlert('Помилка запуску: ' + result.status);
+        }
+        running = false;
+        button.disabled = scenarios.length === 0;
+    }
+
+    // HISTORY-JS
+
+    document.getElementById('scenario-select').addEventListener('change', renderScenario);
+    document.getElementById('secure-toggle').addEventListener('change', () => {
+        document.getElementById('secure-label').textContent =
+            document.getElementById('secure-toggle').checked ? 'Захист увімкнено' : 'Захист вимкнено';
+        renderScenario();
+    });
+    document.getElementById('run-btn').addEventListener('click', runSimulation);
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        await loadScenarios();
+        if (!getAccessToken()) {
+            showAlert('Ви переглядаєте пісочницю як гість. Для запуску симуляцій увійдіть.', 'info');
+        }
+        if (typeof initHistory === 'function') initHistory();
+    });
+</script>
+{% endblock %}

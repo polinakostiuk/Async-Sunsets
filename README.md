@@ -31,14 +31,14 @@
 3. **Налаштуйте змінні оточення (`.env`):**
    Створіть файл `.env` у корені проєкту на основі `.env.example` та заповніть параметри БД і Discord Webhook:
    ```env
-SECRET_KEY=django-insecure-coa$a(c&q^*bxt3*c-h!1@bvaf9y@coc3-efkbmuft1!@4djza
-DEBUG=True
-DB_NAME=neondb
-DB_USER=neondb_owner
-DB_PASSWORD=npg_7ouT3HAMXVmw
-DB_HOST=ep-old-block-bde3eg6d.c-8.us-east-2.aws.neon.tech
-DB_PORT=5432
-DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/1577962396037812327/4OhyjCM7hMrhjoq0cv72bGmfAFxXinmi-AZPpYF1TlNKa9-E-Mr8yYGGGBhluC5dxkc9
+   SECRET_KEY=django-insecure-coa$a(c&q^*bxt3*c-h!1@bvaf9y@coc3-efkbmuft1!@4djza
+   DEBUG=True
+   DB_NAME=neondb
+   DB_USER=neondb_owner
+   DB_PASSWORD=npg_7ouT3HAMXVmw
+   DB_HOST=ep-old-block-bde3eg6d.c-8.us-east-2.aws.neon.tech
+   DB_PORT=5432
+   DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/1577962396037812327/4OhyjCM7hMrhjoq0cv72bGmfAFxXinmi-AZPpYF1TlNKa9-E-Mr8yYGGGBhluC5dxkc9
    ```
 
 4. **Виконайте міграції та наповніть базу тестовими даними:**

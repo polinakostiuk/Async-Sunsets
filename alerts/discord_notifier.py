@@ -31,7 +31,14 @@ def send_alert(event: str, attack: str, step: str, details: str = "", webhook_ur
     if not url:
         return False
     data = json.dumps(build_payload(event, attack, step, details)).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0",
+        },
+    )
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             return 200 <= resp.status < 300
